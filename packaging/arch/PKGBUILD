@@ -12,7 +12,7 @@ depends=('python-gobject' 'kscreen' 'xdg-desktop-portal' 'xdg-desktop-portal-kde
 makedepends=('git' 'gcc' 'pkgconf' 'wayland' 'libx11' 'libxfixes')
 optdepends=('uuyc-bin: 官方原生 Linux 客户端（AUR）'
             'pipewire-pulse: 官方客户端播放被控端声音时需要')
-options=('!strip')
+options=('!strip' '!debug')
 
 _ups='https://github.com/mlfc666/uuyc-kde-native'
 source=("$pkgname::git+$_ups#tag=v$pkgver")
