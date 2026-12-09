@@ -1,0 +1,55 @@
+# Maintainer: Mlfc <1323230180@qq.com>
+
+pkgname=uuyc-kde-native
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='网易 UU 远程官方原生 Linux 客户端（uuyc-bin）的 KDE Plasma Wayland 兼容层'
+arch=('x86_64' 'aarch64')
+url='https://github.com/mlfc666/uuyc-kde-native'
+license=('AGPL-3.0-only')
+depends=('python-gobject' 'kscreen' 'xdg-desktop-portal' 'xdg-desktop-portal-kde'
+         'pipewire' 'wayland' 'dbus' 'libx11' 'libxfixes' 'glibc')
+makedepends=('git' 'gcc' 'pkgconf' 'wayland' 'libx11' 'libxfixes')
+optdepends=('uuyc-bin: 官方原生 Linux 客户端（AUR）'
+            'pipewire-pulse: 官方客户端播放被控端声音时需要')
+options=('!strip')
+
+_ups='https://github.com/mlfc666/uuyc-kde-native'
+source=("$pkgname::git+$_ups#tag=v$pkgver")
+sha256sums=('SKIP')
+
+build() {
+    cd "$pkgname"
+    # The client package owns /opt/uuyc; nothing here is built against it.
+    bash native-linux-kde-fix/build.sh
+}
+
+package() {
+    cd "$pkgname"
+    local lib="$pkgdir/usr/lib/uuyc-kde"
+
+    install -dm755 "$lib"
+    install -m0644 native-linux-kde-fix/scripts/uuyc-kde-bridge.py \
+                   native-linux-kde-fix/scripts/desktop_backend.py \
+                   native-linux-kde-fix/scripts/probe-wayland-portal.py "$lib/"
+    install -m0755 "$srcdir/$pkgname/native-linux-kde-fix/build/helpers/uu-clipboard-bridge" "$lib/"
+    install -m0644 native-linux-kde-fix/build/helpers/bus.so "$lib/"
+
+    install -Dm755 packaging/arch/uuyc-kde "$pkgdir/usr/bin/uuyc-kde"
+
+    # Per-user units: systemd reads /usr/lib/systemd/user for every user, so
+    # nothing has to be copied into a home directory at install time.
+    install -dm755 "$pkgdir/usr/lib/systemd/user/uuyc-gui.service.d"
+    install -m0644 packaging/arch/uuyc-kde-bridge.service "$pkgdir/usr/lib/systemd/user/"
+    install -m0644 packaging/arch/uuyc-kde-clipboard.service "$pkgdir/usr/lib/systemd/user/"
+    install -m0644 packaging/arch/uuyc-gui-kde.conf \
+        "$pkgdir/usr/lib/systemd/user/uuyc-gui.service.d/50-kde-bridge.conf"
+
+    # System service drop-in: the client's own uuyc.service needs the KDE bus
+    # shim preloaded so its Qt app connects to the session bus with the right
+    # identity.
+    install -Dm0644 packaging/arch/uuyc-kde-bus.conf \
+        "$pkgdir/usr/lib/systemd/system/uuyc.service.d/80-kde-bus.conf"
+
+    install -Dm644 native-linux-kde-fix/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

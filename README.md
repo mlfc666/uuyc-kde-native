@@ -10,6 +10,20 @@
 
 ## 快速开始
 
+### 方式一：pacman 包（推荐）
+
+从 MlfcRepo 装（系统级，文件由 pacman 管理）：
+
+```sh
+yay -S uuyc-kde-native
+# 或手动装本仓库 release 里的 .pkg.tar.zst
+uuyc-kde setup
+```
+
+`uuyc-kde setup` 只处理每用户的部分：启用 systemd 用户单元、拉起官方客户端。首次运行会在 KDE 弹出屏幕共享授权框，勾选「记住」即可。其余命令：`status`、`doctor`、`uninstall`。
+
+### 方式二：源码安装（用户目录）
+
 先装官方客户端（Manjaro/Arch 用 AUR）：
 
 ```sh

@@ -1,0 +1,73 @@
+#!/bin/sh
+# Per-user activation for uuyc-kde-native.
+#
+# The package itself is system-wide, but the two things that cannot be done
+# for you at install time are per user: enabling the systemd --user units, and
+# granting screen/input permission in KDE's sharing dialog. This command does
+# the first and tells you when the second is waiting.
+set -eu
+
+UNITS='uuyc-kde-bridge.service uuyc-kde-clipboard.service'
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+
+require_client() {
+    [ -x /opt/uuyc/bin/uuyc_server ] || die '未安装官方原生客户端：请先执行 yay -S uuyc-bin'
+}
+
+require_wayland() {
+    [ "${XDG_SESSION_TYPE:-}" = wayland ] ||
+        die '请在 Plasma Wayland 会话里运行（当前：'"${XDG_SESSION_TYPE:-未知}"'）'
+}
+
+case "${1:-}" in
+    setup)
+        require_client
+        require_wayland
+        printf '%s\n' '启用用户单元…'
+        systemctl --user enable --now $UNITS
+        # uuyc-gui 由 uuyc-bin 提供；上游没有把它设为自启，这里一并启用。
+        systemctl --user enable uuyc-gui.service 2>/dev/null ||
+            printf '%s\n' '（未找到 uuyc-gui.service，跳过；官方客户端可能尚未安装）'
+        systemctl --user restart uuyc-gui.service 2>/dev/null || true
+        systemctl --user restart $UNITS
+        printf '%s\n' '完成。'
+        printf '%s\n' '首次启动会弹出 KDE 授权框，请选择要共享的显示器并勾选「记住」。'
+        printf '%s\n' '若没有弹出，运行：systemctl --user restart uuyc-kde-bridge.service'
+        ;;
+
+    status)
+        systemctl --user --no-pager status $UNITS 2>/dev/null || true
+        systemctl --user is-active uuyc-gui.service 2>/dev/null |
+            sed 's/^/uuyc-gui: /' || true
+        ;;
+
+    doctor)
+        printf '%s\n' '── 最近日志 ──'
+        journalctl --user -u uuyc-kde-bridge -u uuyc-kde-clipboard -n 30 --no-pager 2>/dev/null |
+            grep -v 'AtSpiAdaptor' || true
+        ;;
+
+    uninstall)
+        systemctl --user disable --now $UNITS 2>/dev/null || true
+        rm -rf "${XDG_STATE_HOME:-$HOME/.local/state}/uuyc-kde"
+        printf '%s\n' '已停用并清除用户状态。卸载包：pacman -R uuyc-kde-native'
+        ;;
+
+    ''|-h|--help|help)
+        cat <<'EOF'
+用法：uuyc-kde <命令>
+
+  setup      启用用户单元并请求 KDE 授权（首次安装后运行一次）
+  status     查看服务状态
+  doctor     查看最近日志，排错用
+  uninstall  停用单元并清除本用户的状态
+
+包本身是系统级的，文件都在 /usr/lib/uuyc-kde；本命令只处理每用户的部分。
+EOF
+        ;;
+
+    *)
+        die "未知命令：$1（试试 uuyc-kde --help）"
+        ;;
+esac
