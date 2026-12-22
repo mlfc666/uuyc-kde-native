@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include <dbus/dbus.h>
 #include <dlfcn.h>
+#include <gio/gio.h>
 #include <errno.h>
 #include <limits.h>
 #include <pthread.h>
@@ -9,8 +10,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 struct pending_connection {
@@ -37,6 +40,13 @@ static uid_t desktop_uid(const char *address) {
     struct stat bus;
     if (lstat(address + strlen("unix:path="), &bus) || !S_ISSOCK(bus.st_mode) || bus.st_uid != uid) return 0;
     return (uid_t)uid;
+}
+
+static uid_t bus_path_uid(const char *path) {
+    char address[PATH_MAX];
+    if (!path || strncmp(path, "/run/user/", 10) || strlen(path) + 10 >= sizeof(address)) return 0;
+    if (snprintf(address, sizeof(address), "unix:path=%s", path) >= (int)sizeof(address)) return 0;
+    return desktop_uid(address);
 }
 
 static int enter_desktop(uid_t uid) {
@@ -111,6 +121,109 @@ dbus_bool_t dbus_bus_register(DBusConnection *connection, DBusError *error) {
     dbus_bool_t result = call(connection, error);
     restore_root(errno);
     return result;
+}
+
+/* UU 4.50's uuyc_server switched its Mutter DesktopConfig/RemoteDesktop/
+ * ScreenCast client from libdbus to GDBus, which opens the session bus
+ * through libc's connect() rather than dbus_connection_open_private().
+ * The libdbus hooks above therefore never ran and the root supervisor
+ * connected as uid 0, which the user's dbus-broker rejects: the bridge
+ * received no queries and remote control stopped working entirely. */
+static int gdbus_should_enter(const char *address, GBusType type, uid_t *uid) {
+    const char *configured = getenv("DBUS_SESSION_BUS_ADDRESS");
+    if (!configured) return 0;
+    const char *candidate = address;
+    if (type == G_BUS_TYPE_SESSION && !address) candidate = configured;
+    if (type != G_BUS_TYPE_SESSION && type != G_BUS_TYPE_NONE) return 0;
+    uid_t desktop = desktop_uid(candidate ? candidate : configured);
+    if (!desktop) return 0;
+    *uid = desktop;
+    return 1;
+}
+
+int connect(int sockfd, const struct sockaddr *address, socklen_t length) {
+    typedef int (*function)(int, const struct sockaddr *, socklen_t);
+    static _Atomic(function) original;
+    function call = atomic_load(&original);
+    if (!call) {
+        call = (function)dlsym(RTLD_NEXT, "connect");
+        atomic_store(&original, call);
+    }
+    if (address && address->sa_family == AF_UNIX && length > sizeof(sa_family_t)) {
+        const struct sockaddr_un *unix_address = (const struct sockaddr_un *)address;
+        uid_t uid = bus_path_uid(unix_address->sun_path);
+        if (uid) {
+            int saved_errno = errno;
+            if (!enter_desktop(uid)) {
+                int result = call(sockfd, address, length);
+                restore_root(errno);
+                return result;
+            }
+            errno = saved_errno;
+        }
+    }
+    return call(sockfd, address, length);
+}
+
+GDBusConnection *g_dbus_connection_new_sync(GIOStream *stream, const char *guid, GDBusConnectionFlags flags,
+        GDBusAuthObserver *observer, GCancellable *cancellable, GError **error) {
+    typedef GDBusConnection *(*function)(GIOStream *, const char *, GDBusConnectionFlags,
+        GDBusAuthObserver *, GCancellable *, GError **);
+    static _Atomic(function) original;
+    function call = atomic_load(&original);
+    if (!call) {
+        call = (function)dlsym(RTLD_NEXT, "g_dbus_connection_new_sync");
+        atomic_store(&original, call);
+    }
+    uid_t uid = 0;
+    if ((flags & G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION) && G_IS_SOCKET_CONNECTION(stream)) {
+        GSocket *socket = g_socket_connection_get_socket(G_SOCKET_CONNECTION(stream));
+        int fd = g_socket_get_fd(socket);
+        struct sockaddr_un peer;
+        socklen_t peer_length = sizeof(peer);
+        if (fd >= 0 && peer_length > sizeof(sa_family_t) &&
+            !getpeername(fd, (struct sockaddr *)&peer, &peer_length) && peer.sun_family == AF_UNIX)
+            uid = bus_path_uid(peer.sun_path);
+    }
+    if (!uid) return call(stream, guid, flags, observer, cancellable, error);
+    if (enter_desktop(uid)) return call(stream, guid, flags, observer, cancellable, error);
+    GDBusConnection *connection = call(stream, guid, flags, observer, cancellable, error);
+    restore_root(errno);
+    return connection;
+}
+
+GDBusConnection *g_bus_get_sync(GBusType type, GCancellable *cancellable, GError **error) {
+    typedef GDBusConnection *(*function)(GBusType, GCancellable *, GError **);
+    static _Atomic(function) original;
+    function call = atomic_load(&original);
+    if (!call) {
+        call = (function)dlsym(RTLD_NEXT, "g_bus_get_sync");
+        atomic_store(&original, call);
+    }
+    uid_t uid;
+    if (!gdbus_should_enter(NULL, type, &uid)) return call(type, cancellable, error);
+    if (enter_desktop(uid)) return call(type, cancellable, error);
+    GDBusConnection *connection = call(type, cancellable, error);
+    restore_root(errno);
+    return connection;
+}
+
+GDBusConnection *g_dbus_connection_new_for_address_sync(const char *address, GDBusConnectionFlags flags,
+        GDBusAuthObserver *observer, GCancellable *cancellable, GError **error) {
+    typedef GDBusConnection *(*function)(const char *, GDBusConnectionFlags,
+        GDBusAuthObserver *, GCancellable *, GError **);
+    static _Atomic(function) original;
+    function call = atomic_load(&original);
+    if (!call) {
+        call = (function)dlsym(RTLD_NEXT, "g_dbus_connection_new_for_address_sync");
+        atomic_store(&original, call);
+    }
+    uid_t uid;
+    if (!gdbus_should_enter(address, G_BUS_TYPE_NONE, &uid)) return call(address, flags, observer, cancellable, error);
+    if (enter_desktop(uid)) return call(address, flags, observer, cancellable, error);
+    GDBusConnection *connection = call(address, flags, observer, cancellable, error);
+    restore_root(errno);
+    return connection;
 }
 
 void *dlopen(const char *filename, int flags) {

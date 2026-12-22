@@ -1,15 +1,15 @@
 # Maintainer: Mlfc <1323230180@qq.com>
 
 pkgname=uuyc-kde-native
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='网易 UU 远程官方原生 Linux 客户端（uuyc-bin）的 KDE Plasma Wayland 兼容层'
 arch=('x86_64' 'aarch64')
 url='https://github.com/mlfc666/uuyc-kde-native'
 license=('AGPL-3.0-only')
 depends=('python-gobject' 'kscreen' 'xdg-desktop-portal' 'xdg-desktop-portal-kde'
-         'pipewire' 'wayland' 'dbus' 'libx11' 'libxfixes' 'glibc')
-makedepends=('git' 'gcc' 'pkgconf' 'wayland' 'libx11' 'libxfixes')
+         'pipewire' 'wayland' 'dbus' 'libx11' 'libxfixes' 'glib2' 'glibc')
+makedepends=('git' 'gcc' 'pkgconf' 'wayland' 'libx11' 'libxfixes' 'glib2')
 optdepends=('uuyc-bin: 官方原生 Linux 客户端（AUR）'
             'pipewire-pulse: 官方客户端播放被控端声音时需要')
 options=('!strip' '!debug')

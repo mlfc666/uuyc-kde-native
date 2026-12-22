@@ -41,7 +41,7 @@ jobs:
         run: |
           pacman -Syu --noconfirm --needed archlinux-keyring
           pacman -S --noconfirm --needed base-devel git \
-            gcc pkgconf wayland libx11 libxfixes bash
+            gcc pkgconf wayland libx11 libxfixes glib2 bash
 
       - uses: actions/checkout@v4
         with:
