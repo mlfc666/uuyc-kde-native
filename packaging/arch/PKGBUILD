@@ -51,5 +51,12 @@ package() {
     install -Dm0644 packaging/arch/uuyc-kde-bus.conf \
         "$pkgdir/usr/lib/systemd/system/uuyc.service.d/80-kde-bus.conf"
 
+    # uuyc.socket can activate the root backend before the logged-in user's
+    # bridge has registered the Mutter interfaces; wait briefly for it.
+    install -Dm0755 native-linux-kde-fix/scripts/wait-uuyc-kde-bridge.sh \
+        "$pkgdir/usr/libexec/uuyc-kde/wait-uuyc-kde-bridge.sh"
+    install -Dm0644 packaging/arch/uuyc-wait-kde-bridge.conf \
+        "$pkgdir/usr/lib/systemd/system/uuyc.service.d/90-wait-kde-bridge.conf"
+
     install -Dm644 native-linux-kde-fix/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

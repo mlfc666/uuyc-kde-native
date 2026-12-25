@@ -57,6 +57,13 @@ journalctl --user -u uuyc-kde-bridge -u uuyc-kde-clipboard -n 40 --no-pager
 | 输出查询超时判死 | 插拔显示器或改分辨率后远控永久失效 | `kscreen-doctor` 超时改为退避重试，而非直接判定无显示器 |
 | 会话撤销后无法恢复 | `Could not register app ID: Connection already associated with an application ID` | Portal `Register` 只做一次；会话被撤销后异步重新授权（指数退避，最多 5 次） |
 
+随后又修复：
+
+| 问题 | 现象 | 修法 |
+| --- | --- | --- |
+| 125% 缩放下远控无画面 | 会话和 PipeWire 节点已建立，但 UU 不消费抓屏流、编码器不工作 | 向 UU 上报与 KWin PipeWire 节点一致的物理几何（`Parameters.size` 用物理尺寸，`DisplayConfig` 缩放报 `1.0`）；输入仍按 KScreen 真实缩放折算 |
+| 开机时首连失败 | `uuyc.socket` 可能在桥接注册 Mutter 总线名前启动 root 后台 | `uuyc.service` 增加有上限的 `ExecStartPre`，等待 `org.gnome.Mutter.DisplayConfig` 在会话总线出现 |
+
 ## 目录结构
 
 ```

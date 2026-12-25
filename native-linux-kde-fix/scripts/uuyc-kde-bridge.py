@@ -177,13 +177,18 @@ def display_state(layout):
     monitors, logical = [], []
     for monitor in layout['monitors']:
         identity = (monitor['connector'], 'KDE', monitor['friendly'], '')
+        # UU accepts a stream whose reported geometry matches the monitor's
+        # logical geometry. KWin's screencast PipeWire node exposes physical
+        # pixels, so advertise the monitor to UU as unscaled while keeping the
+        # real KScreen scale for pointer-coordinate conversion below.
         mode = (str(monitor['mode']), monitor['width'], monitor['height'], float(monitor['refresh']),
-                float(monitor['scale']), [float(monitor['scale'])],
+                1.0, [1.0],
                 {'is-current': GLib.Variant('b', True), 'is-preferred': GLib.Variant('b', True)})
         monitors.append((identity, [mode], {'display-name': GLib.Variant('s', monitor['friendly']),
                         'is-builtin': GLib.Variant('b', monitor['connector'].startswith('eDP'))}))
-        # The portal and Mutter both use compositor logical coordinates.
-        logical.append((monitor['logical_x'], monitor['logical_y'], float(monitor['scale']),
+        # Report unscaled logical geometry to UU so it matches the physical
+        # PipeWire frame size; input conversion still uses the real scale.
+        logical.append((monitor['logical_x'], monitor['logical_y'], 1.0,
                         monitor['transform'], monitor['primary'], [identity], {}))
     return GLib.Variant(STATE_SIGNATURE, (layout['serial'], monitors, logical,
                         {'layout-mode': GLib.Variant('u', 1)}))
@@ -532,7 +537,7 @@ class Bridge:
             if m['transform'] in (1, 3):
                 width, height = height, width
             return GLib.Variant('a{sv}', {'position': GLib.Variant('(ii)', (m['logical_x'], m['logical_y'])),
-                'size': GLib.Variant('(ii)', (round(width / m['scale']), round(height / m['scale']))),
+                'size': GLib.Variant('(ii)', (width, height)),
                 'output-name': GLib.Variant('s', m['connector'])})
         return None
 

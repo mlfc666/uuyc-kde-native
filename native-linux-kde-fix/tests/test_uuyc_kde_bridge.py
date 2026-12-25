@@ -99,7 +99,12 @@ class BridgeTests(unittest.TestCase):
         serial, physical, logical, properties = state.unpack()
         self.assertEqual(serial, 7)
         self.assertEqual(physical[0][1][0][1:3], (1920, 1080))
-        self.assertEqual(logical[0][:3], (100, 20, 1.25))
+        # UU is told the physical geometry (scale 1.0) so its requested frame
+        # size matches KWin's PipeWire screencast node. The real KScreen scale
+        # stays on the monitor and is used when converting absolute pointer
+        # input back into compositor logical coordinates.
+        self.assertEqual(physical[0][1][0][4:6], (1.0, [1.0]))
+        self.assertEqual(logical[0][:3], (100, 20, 1.0))
         self.assertEqual(properties['layout-mode'], 1)
 
     def test_native_layout_retains_165_hz_and_rotated_outputs(self):
@@ -195,7 +200,7 @@ class BridgeTests(unittest.TestCase):
         worker.objects['/stream']['owner'] = ':1.client'
         worker.portal.stream.return_value = (42, {})
         worker.input(dict(owner=':1.client'), 'NotifyPointerMotionAbsolute', ('/stream', 2., 3.))
-        worker.portal.notify.assert_called_with('NotifyPointerMotionAbsolute', 'udd', (42, 2., 3.))
+        worker.portal.notify.assert_called_with('NotifyPointerMotionAbsolute', 'udd', (42, 1.6, 2.4))
 
     def test_revocation_closes_sessions_even_with_pressed_inputs(self):
         worker = bridge.Bridge.__new__(bridge.Bridge)
@@ -205,6 +210,9 @@ class BridgeTests(unittest.TestCase):
         item = dict(path='/session', interface=bridge.RD + '.Session', owner=':1.client',
                     session_id='abc', registration=9, keys={('NotifyKeyboardKeycode', 30)}, buttons={272})
         worker.objects = {'/session': item}
+        worker.stopping = False
+        worker.reauth_source = None
+        worker.schedule_reauth = Mock()
         worker.revoked()
         self.assertEqual(worker.objects, {})
         worker.bus.unregister_object.assert_called_once_with(9)
@@ -249,7 +257,9 @@ def private_contract():
                       ('eDP-1', {'cursor-mode': bridge.GLib.Variant('u', 2)}))[0]
         parameters = call(bridge.SC, stream, 'org.freedesktop.DBus.Properties', 'Get', '(ss)',
                           (bridge.SC + '.Stream', 'Parameters'))[0]
-        assert parameters['size'] == (1536, 864)
+        assert parameters['size'] == (1920, 1080)
+        assert state[1][0][1][0][4] == 1.0
+        assert state[2][0][2] == 1.0
         nodes = []
         client.signal_subscribe(bridge.SC, bridge.SC + '.Stream', 'PipeWireStreamAdded', stream,
             None, bridge.Gio.DBusSignalFlags.NONE, lambda *args: nodes.append(args[5].unpack()[0]))
@@ -262,7 +272,7 @@ def private_contract():
         service.portal.notify.assert_called_with('NotifyKeyboardKeycode', 'iu', (79, 1))
         call(bridge.RD, rd, bridge.RD + '.Session', 'NotifyPointerMotionAbsolute', '(sdd)',
              (stream, 100., 200.))
-        service.portal.notify.assert_called_with('NotifyPointerMotionAbsolute', 'udd', (42, 100., 200.))
+        service.portal.notify.assert_called_with('NotifyPointerMotionAbsolute', 'udd', (42, 80., 160.))
         call(bridge.RD, rd, bridge.RD + '.Session', 'Stop')
         service.portal.notify.assert_called_with('NotifyKeyboardKeycode', 'iu', (79, 0))
         assert set(service.objects) == {'/org/gnome/Mutter/DisplayConfig',

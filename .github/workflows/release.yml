@@ -29,6 +29,7 @@ jobs:
           bash -n native-linux-kde-fix/scripts/build-clipboard-bridge.sh
           sh -n native-linux-kde-fix/install.sh
           sh -n packaging/arch/uuyc-kde
+          sh -n native-linux-kde-fix/scripts/wait-uuyc-kde-bridge.sh
           echo "全部通过"
 
   build:
