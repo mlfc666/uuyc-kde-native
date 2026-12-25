@@ -1,7 +1,7 @@
 # Maintainer: Mlfc <1323230180@qq.com>
 
 pkgname=uuyc-kde-native
-pkgver=0.2.0
+pkgver=0.2.1
 pkgrel=1
 pkgdesc='网易 UU 远程官方原生 Linux 客户端（uuyc-bin）的 KDE Plasma Wayland 兼容层'
 arch=('x86_64' 'aarch64')
